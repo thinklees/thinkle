@@ -11,6 +11,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+      KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - run: mkdir src && unzip -o Thinkle-android.zip -d src
@@ -20,9 +23,17 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.9
+          gradle-version: 8.11.1
       - run: cd src && gradle assembleDebug --no-daemon
       - run: cp src/app/build/outputs/apk/debug/app-debug.apk Thinkle.apk
-      - run: gh release create "v${{ github.run_number }}" Thinkle.apk --title "Thinkle ${{ github.run_number }}" --notes "Test build"
+      - if: env.KS_B64 != ''
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.p12"
+          cd src && KS_FILE="$RUNNER_TEMP/upload.p12" gradle bundleRelease --no-daemon
+          cp app/build/outputs/bundle/release/app-release.aab ../Thinkle.aab
+      - run: |
+          FILES="Thinkle.apk"
+          if [ -f Thinkle.aab ]; then FILES="$FILES Thinkle.aab"; fi
+          gh release create "v${{ github.run_number }}" $FILES --title "Thinkle ${{ github.run_number }}" --notes "Build"
         env:
           GH_TOKEN: ${{ github.token }}
